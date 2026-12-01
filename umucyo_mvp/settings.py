@@ -23,10 +23,13 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # See https://docs.djangoproject.com/en/6.0/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = os.environ.get('SECRET_KEY', 'django-insecure-2h0que%3tbtozaw+#-nbn@^sbzb6zk828(cvq6dp77cl74xdbw')
-
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = os.environ.get('DEBUG', 'True') == 'True'
+DEBUG = os.environ.get('DEBUG', 'False') == 'True'
+
+SECRET_KEY = os.environ.get('SECRET_KEY')
+if not SECRET_KEY:
+    from django.core.exceptions import ImproperlyConfigured
+    raise ImproperlyConfigured('The SECRET_KEY environment variable must be set.')
 
 ALLOWED_HOSTS = os.environ.get('ALLOWED_HOSTS', '127.0.0.1,localhost').split(',')
 RENDER_EXTERNAL_HOSTNAME = os.environ.get('RENDER_EXTERNAL_HOSTNAME')
@@ -75,6 +78,7 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
+                'core.context_processors.app_env',
             ],
         },
     },
@@ -162,8 +166,25 @@ REST_FRAMEWORK = {
 }
 
 # CORS Configuration
-CORS_ALLOW_ALL_ORIGINS = True  # For MVP. Restrict in production.
-MOCK_SOAP_API = os.environ.get('MOCK_SOAP_API', 'True') == 'True'
+CORS_ALLOWED_ORIGINS = [o for o in os.environ.get('CORS_ALLOWED_ORIGINS', '').split(',') if o]
+
+# Umucyo SOAP credentials (never hardcode these)
+UMUCYO_SOAP_ID = os.environ.get('UMUCYO_SOAP_ID', '')
+UMUCYO_SOAP_PASSWORD = os.environ.get('UMUCYO_SOAP_PASSWORD', '')
+# Optional: override the endpoint from service.wsdl (blank = use the WSDL address)
+UMUCYO_SOAP_ENDPOINT = os.environ.get('UMUCYO_SOAP_ENDPOINT', '')
+SOAP_TIMEOUT = int(os.environ.get('SOAP_TIMEOUT', 30))
+
+# Production hardening
+if not DEBUG:
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+    SECURE_SSL_REDIRECT = os.environ.get('SECURE_SSL_REDIRECT', 'True') == 'True'
+
+# Map Django message levels to Bootstrap alert classes
+from django.contrib.messages import constants as message_constants
+MESSAGE_TAGS = {message_constants.ERROR: 'danger'}
 
 # Session Settings
 SESSION_COOKIE_AGE = 900  # 15 minutes in seconds

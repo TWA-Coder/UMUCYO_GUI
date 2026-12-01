@@ -7,10 +7,12 @@ __pycache__/
 venv/
 env/
 cyenv/
+.venv/
 
 # Environment variables
 .env
 .env.*
+!.env.example
 
 # Django
 db.sqlite3
@@ -30,6 +32,10 @@ media/
 # OS files
 .DS_Store
 Thumbs.db
+
+# Editor swap files
+*.swp
+*.swo
 
 # IDEs
 .vscode/

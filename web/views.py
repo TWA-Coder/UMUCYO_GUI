@@ -1,4 +1,5 @@
 from django.shortcuts import render, redirect
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.views.generic import ListView, TemplateView, View, UpdateView, CreateView
@@ -20,6 +21,56 @@ import logging
 
 logger = logging.getLogger(__name__)
 
+# Human-friendly metadata for each Umucyo SOAP operation (used by the UI)
+OPERATIONS = [
+    {'name': 'getTenderInformation', 'title': 'Tender Information', 'kind': 'read', 'icon': 'bi-search',
+     'desc': 'Look up a tender by its reference name and number.'},
+    {'name': 'getContractInformation', 'title': 'Contract Information', 'kind': 'read', 'icon': 'bi-file-earmark-text',
+     'desc': 'Retrieve contract details by contract and serial number.'},
+    {'name': 'sendBidSecurityInformation', 'title': 'Bid Security', 'kind': 'submit', 'icon': 'bi-shield-check',
+     'desc': 'Submit a bid security guarantee issued to a supplier.'},
+    {'name': 'sendPerformSecurityInformation', 'title': 'Performance Security', 'kind': 'submit', 'icon': 'bi-award',
+     'desc': 'Submit a performance security guarantee for a signed contract.'},
+    {'name': 'sendAdvancePaymentInformation', 'title': 'Advance Payment Guarantee', 'kind': 'submit', 'icon': 'bi-cash-stack',
+     'desc': 'Submit an advance payment guarantee for a contract.'},
+    {'name': 'sendCreditLineFacility', 'title': 'Credit Line Facility', 'kind': 'submit', 'icon': 'bi-bank',
+     'desc': 'Submit a credit line facility issued for a tender.'},
+]
+OPERATIONS_BY_NAME = {op['name']: op for op in OPERATIONS}
+
+SECTION_TITLES = {
+    'advancePaymentInfo': ('Advance payment', 'bi-cash-stack'),
+    'bidSecurityInfo': ('Bid security', 'bi-shield-check'),
+    'performanceSecurityInfo': ('Performance security', 'bi-award'),
+    'creditLineFacilityInfo': ('Credit line facility', 'bi-bank'),
+    'issueBankInfo': ('Issuing bank', 'bi-building'),
+    'procuringEnityInfo': ('Procuring entity', 'bi-bank2'),
+    'supplierInfo': ('Supplier', 'bi-truck'),
+    'tenderNotificationInfo': ('Tender notification', 'bi-megaphone'),
+    'contractInfo': ('Contract', 'bi-file-earmark-text'),
+}
+
+
+def group_fields(fields):
+    """Group flat FIELD_CONFIG entries into titled sections by their `prefix__` and pick input types."""
+    sections, index = [], {}
+    for f in fields:
+        f = dict(f)
+        label = f.get('label', '')
+        if 'type' not in f:
+            if 'YYYY-MM-DD' in label:
+                f['type'] = 'date'
+            elif 'email' in f['name'].lower():
+                f['type'] = 'email'
+        key = f['name'].split('__')[0] if '__' in f['name'] else '_general'
+        if key not in index:
+            title, icon = SECTION_TITLES.get(key, ('General details', 'bi-info-circle'))
+            index[key] = {'key': key, 'title': title, 'icon': icon, 'fields': []}
+            sections.append(index[key])
+        index[key]['fields'].append(f)
+    return sections
+
+
 class CustomLoginView(LoginView):
     template_name = 'web/login.html'
 
@@ -30,9 +81,25 @@ class DashboardView(LoginRequiredMixin, ListView):
     ordering = ['-timestamp']
     paginate_by = 20
 
+    def get_queryset(self):
+        qs = super().get_queryset().select_related('user')
+        # Admins and Managers see all activity; everyone else sees only their own
+        if not user_has_role(self.request.user, ['Admin', 'Manager']):
+            qs = qs.filter(user=self.request.user)
+        return qs
+
     def get_context_data(self, **kwargs):
+        from django.db.models import Avg, Count, Q
         context = super().get_context_data(**kwargs)
-        # Add summary stats if needed, or just keep it simple
+        stats = self.get_queryset().aggregate(
+            total=Count('id'),
+            ok=Count('id', filter=Q(status='SUCCESS')),
+            avg=Avg('duration'),
+        )
+        stats['failed'] = stats['total'] - stats['ok']
+        stats['rate'] = round(100 * stats['ok'] / stats['total'], 1) if stats['total'] else 0
+        context['stats'] = stats
+        context['op_titles'] = {op['name']: op['title'] for op in OPERATIONS}
         return context
 
 class ExportReadLogsExcelView(LoginRequiredMixin, View):
@@ -85,14 +152,7 @@ class OperationListView(LoginRequiredMixin, TemplateView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context['operations'] = [
-            'getTenderInformation',
-            'sendAdvancePaymentInformation',
-            'sendBidSecurityInformation',
-            'getContractInformation',
-            'sendCreditLineFacility',
-            'sendPerformSecurityInformation',
-        ]
+        context['operations'] = OPERATIONS
         return context
 
 class OperationExecuteView(LoginRequiredMixin, View):
@@ -262,7 +322,9 @@ class OperationExecuteView(LoginRequiredMixin, View):
         ])
         return render(request, self.template_name, {
             'operation': operation,
-            'fields': fields
+            'op': OPERATIONS_BY_NAME.get(operation, {'name': operation, 'title': operation, 'icon': 'bi-gear'}),
+            'sections': group_fields(fields),
+            'field_count': len(fields),
         })
 
     def reconstruct_complex_objects(self, data, operation_config):
@@ -302,11 +364,13 @@ class OperationExecuteView(LoginRequiredMixin, View):
 
     def post(self, request, operation):
         # 1. Prepare Arguments
-        # 1. Prepare Arguments
-        # Hardcoded credentials as per final deployment requirements
+        # Umucyo credentials come from the environment, never from source code
+        if not settings.UMUCYO_SOAP_ID or not settings.UMUCYO_SOAP_PASSWORD:
+            logger.error("UMUCYO_SOAP_ID / UMUCYO_SOAP_PASSWORD are not configured")
+            return self.render_result(error="SOAP credentials are not configured. Contact an administrator.")
         kwargs = {
-            'id_val': 'UAP',
-            'password': 'UAP!!009#',
+            'id_val': settings.UMUCYO_SOAP_ID,
+            'password': settings.UMUCYO_SOAP_PASSWORD,
         }
         
         # 2. Map Operation Name to Python Method
@@ -369,15 +433,23 @@ class OperationExecuteView(LoginRequiredMixin, View):
             
             # Serialize
             result_json = json.dumps(serialize_object(result_obj), indent=2, default=str)
+            # The client signals permission/transport failures with {"success": False, ...}
+            if isinstance(result_obj, dict) and result_obj.get('success') is False:
+                return self.render_result(
+                    result=result_json,
+                    error=result_obj.get('user_message') or result_obj.get('error') or 'Operation failed.',
+                )
             return self.render_result(result=result_json)
 
         except Exception as e:
             return self.render_result(error=str(e))
 
     def render_result(self, result=None, error=None):
+        from django.utils import timezone
         return render(self.request, 'web/partials/operation_result.html', {
             'result': result,
-            'error': error
+            'error': error,
+            'ran_at': timezone.now(),
         })
 
 class UserListView(LoginRequiredMixin, ListView):
@@ -391,10 +463,12 @@ class UserListView(LoginRequiredMixin, ListView):
         # Only admins should see this page
         if not user_has_role(self.request.user, ['Admin']):
             return User.objects.none()
-        return super().get_queryset()
+        return super().get_queryset().prefetch_related('user_roles__role')
 
 class UserUpdateView(LoginRequiredMixin, UpdateView):
     model = User
+    # Don't expose the edited user as `user`: that would shadow the signed-in user in templates
+    context_object_name = 'target_user'
     fields = ['email', 'is_active', 'is_staff']
     template_name = 'web/user_form.html'
     success_url = reverse_lazy('user_list')
@@ -410,12 +484,10 @@ class UserUpdateView(LoginRequiredMixin, UpdateView):
         return form
 
     def form_valid(self, form):
-        # Save user fields first
-        response = super().form_valid(form)
-        
-        # Handle Roles safely
+        # Save user fields and roles together so a failure can't leave a user without roles
         try:
             with transaction.atomic():
+                response = super().form_valid(form)
                 # Clear existing roles
                 UserRole.objects.filter(user=self.object).delete()
                 
@@ -429,14 +501,11 @@ class UserUpdateView(LoginRequiredMixin, UpdateView):
                     if rid and str(rid).isdigit():
                         UserRole.objects.create(user=self.object, role_id=int(rid))
                         logger.info(f"Assigned role ID {rid} to user {self.object.username}")
+                return response
         except Exception as e:
-            logger.error(f"Error updating roles for user {self.object.username}: {e}", exc_info=True)
-            messages.error(self.request, f"Error updating roles: {e}")
-            # If role update fails, we should probably let the user know but keep the user update?
-            # The current logic keeps the user update.
-            pass
-            
-        return response
+            logger.error(f"Error updating user {self.object.username}: {e}", exc_info=True)
+            messages.error(self.request, f"Error updating user: {e}")
+            return self.form_invalid(form)
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -480,23 +549,6 @@ class UserCreateView(LoginRequiredMixin, CreateView):
             messages.error(self.request, f"Error creating user: {e}")
             return self.form_invalid(form)
 
-
-class TestSingleSoapView(View):
-    def get(self, request):
-        step = "Init"
-        try:
-            client = SoapClient()
-            step = "Call"
-            result = client.get_tender_information(
-                id_val="TEST_USER_ID",
-                password="TEST_PASSWORD",
-                ref_name="TEST_REF",
-                ref_number="12345",
-                user=request.user if request.user.is_authenticated else None
-            )
-            return HttpResponse(f"<h1>SOAP Success</h1><pre>{result}</pre>")
-        except Exception as e:
-            return HttpResponse(f"<h1>SOAP Failed at {step}</h1><pre>{e}</pre>")
 
 class UserToggleActiveView(LoginRequiredMixin, View):
     def post(self, request, pk):
