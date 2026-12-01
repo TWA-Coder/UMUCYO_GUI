@@ -1,30 +1,33 @@
 {% extends 'web/base.html' %}
+{% load core_tags %}
 
-{% block title %}Operations - Umucyo MVP{% endblock %}
+{% block title %}Operations{% endblock %}
+{% block crumb %}Operations{% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pt-3 pb-2 mb-3 border-bottom">
-    <h1 class="h2">SOAP Operations</h1>
+{% with can_run=user|has_role:'Admin,Underwriter' %}
+<div class="page-head">
+    <div>
+        <h1>Operations</h1>
+        <p>Query Umucyo or submit guarantee information.</p>
+    </div>
+    {% if not can_run %}
+    <span class="pill pill-muted"><i class="bi bi-eye"></i> View only: your role can't run operations</span>
+    {% endif %}
 </div>
 
-<div class="row">
-    {% for op in operations %}
-    <div class="col-md-4 mb-4">
-        <div class="card h-100 shadow-sm hover-shadow">
-            <div class="card-body text-center">
-                <h5 class="card-title">{{ op }}</h5>
-                <p class="card-text text-muted">Execute this operation.</p>
-                {% load core_tags %}
-                {% if user|has_role:'Admin,Underwriter' %}
-                <a href="{% url 'operation_execute' op %}" class="btn btn-outline-primary stretched-link">
-                    Open Form &rarr;
-                </a>
-                {% else %}
-                <button class="btn btn-outline-secondary" disabled>View Only</button>
-                {% endif %}
-            </div>
-        </div>
-    </div>
-    {% endfor %}
+<div class="small-caps mb-2">Look up</div>
+<div class="row g-3 mb-4">
+    {% for op in operations %}{% if op.kind == 'read' %}
+    <div class="col-md-6 col-xl-4">{% include 'web/partials/op_card.html' %}</div>
+    {% endif %}{% endfor %}
 </div>
+
+<div class="small-caps mb-2">Submit</div>
+<div class="row g-3">
+    {% for op in operations %}{% if op.kind == 'submit' %}
+    <div class="col-md-6 col-xl-4">{% include 'web/partials/op_card.html' %}</div>
+    {% endif %}{% endfor %}
+</div>
+{% endwith %}
 {% endblock %}

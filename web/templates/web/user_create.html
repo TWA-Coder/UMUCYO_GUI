@@ -1,45 +1,45 @@
 {% extends 'web/base.html' %}
 
-{% block title %}Create User - Umucyo MVP{% endblock %}
+{% block title %}New user{% endblock %}
+{% block crumb %}<a href="{% url 'user_list' %}" class="text-decoration-none text-muted">Users &amp; Roles</a> <i class="bi bi-chevron-right small mx-1"></i> New user{% endblock %}
 
 {% block content %}
-<div class="row justify-content-center mt-4">
-    <div class="col-md-6">
-        <div class="card shadow">
-            <div class="card-header">Create New User</div>
-            <div class="card-body">
-                <form method="post">
-                    {% csrf_token %}
-                    {% for field in form %}
-                    <div class="mb-3">
-                        <label class="form-label">{{ field.label }}</label>
-                        {{ field }}
-                        {% if field.help_text %}
-                        <small class="form-text text-muted">{{ field.help_text }}</small>
-                        {% endif %}
-                        {% for error in field.errors %}
-                        <div class="text-danger small">{{ error }}</div>
-                        {% endfor %}
-                    </div>
-                    {% endfor %}
-
-                    <hr>
-                    <h6>Roles</h6>
-                    {% for role in all_roles %}
-                    <div class="form-check">
-                        <input class="form-check-input" type="checkbox" name="roles" value="{{ role.id }}" id="role_{{ role.id }}">
-                        <label class="form-check-label" for="role_{{ role.id }}">
-                            {{ role.name }}
-                        </label>
-                    </div>
-                    {% endfor %}
-                    <br>
-
-                    <button type="submit" class="btn btn-success">Create User</button>
-                    <a href="{% url 'user_list' %}" class="btn btn-secondary">Cancel</a>
-                </form>
+<div class="row justify-content-center">
+    <div class="col-lg-8 col-xl-7">
+        <div class="page-head">
+            <div>
+                <h1>New user</h1>
+                <p>Create an account and choose what this person can do.</p>
             </div>
         </div>
+
+        <form method="post" class="card">
+            {% csrf_token %}
+            <div class="card-body">
+                {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+                <div class="small-caps mb-3">Account</div>
+                <div class="row g-3">
+                    {% for field in form %}
+                    <div class="col-md-6">
+                        <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                        <input type="{{ field.field.widget.input_type }}" name="{{ field.html_name }}" id="{{ field.id_for_label }}"
+                               class="form-control{% if field.errors %} is-invalid{% endif %}"
+                               {% if field.value and field.field.widget.input_type != 'password' %}value="{{ field.value }}"{% endif %}
+                               {% if field.field.required %}required{% endif %}>
+                        {% for error in field.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+                    </div>
+                    {% endfor %}
+                </div>
+                <div class="form-text mt-2">Passwords need at least 8 characters, can't be entirely numeric, and shouldn't resemble the username.</div>
+
+                <div class="small-caps mt-4 mb-3">Roles</div>
+                {% include 'web/partials/role_picker.html' %}
+            </div>
+            <div class="card-body border-top d-flex justify-content-end gap-2">
+                <a href="{% url 'user_list' %}" class="btn btn-light">Cancel</a>
+                <button type="submit" class="btn btn-primary"><i class="bi bi-person-plus me-1"></i>Create user</button>
+            </div>
+        </form>
     </div>
 </div>
 {% endblock %}

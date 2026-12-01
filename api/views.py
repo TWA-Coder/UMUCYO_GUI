@@ -2,30 +2,42 @@ from rest_framework import viewsets, status, views
 from rest_framework.response import Response
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
-from rest_framework import permissions
-
+from django.conf import settings
 from django.contrib.auth.models import User
+from zeep.helpers import serialize_object
+
+from api.permissions import IsAdminRole, CanExecuteSoap
+from core.utils import user_has_role
 from core.models import Role, SoapRequestLog
 from api.serializers import UserSerializer, RoleSerializer, SoapRequestLogSerializer, SoapExecuteSerializer
 from services.soap_client import SoapClient
 
 class UserViewSet(viewsets.ModelViewSet):
-    queryset = User.objects.all()
+    queryset = User.objects.all().order_by('username')
     serializer_class = UserSerializer
+    permission_classes = [IsAuthenticated, IsAdminRole]
 
 class RoleViewSet(viewsets.ModelViewSet):
-    queryset = Role.objects.all()
+    queryset = Role.objects.all().order_by('name')
     serializer_class = RoleSerializer
+    permission_classes = [IsAuthenticated, IsAdminRole]
 
 class LogViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = SoapRequestLog.objects.all().order_by('-timestamp')
     serializer_class = SoapRequestLogSerializer
 
+    def get_queryset(self):
+        qs = super().get_queryset()
+        # Admins and Managers see all activity; everyone else sees only their own
+        if not user_has_role(self.request.user, ['Admin', 'Manager']):
+            qs = qs.filter(user=self.request.user)
+        return qs
+
 class SoapViewSet(viewsets.ViewSet):
     """
     Gateway to SOAP Operations.
     """
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, CanExecuteSoap]
 
     def list(self, request):
         """List available SOAP operations."""
@@ -45,7 +57,8 @@ class SoapViewSet(viewsets.ViewSet):
         """
         Execute a SOAP operation.
         URL: /api/soap/execute/<operationName>/
-        Body: JSON payload (id, password, other args...)
+        Body: JSON payload with the operation's arguments.
+        Umucyo credentials are injected server-side; do not send id/password.
         """
         # 1. Map URL operation name to Python method name
         # Convention: camelCase matches direct method calls in our client wrapper?
@@ -77,17 +90,22 @@ class SoapViewSet(viewsets.ViewSet):
             # Our Client methods have specific signatures e.g. (id_val, password, ref_name...)
             # The client expects `user` in kwargs for permission check.
             
-            kwargs = request.data.copy()
-            # Rename 'id' to 'id_val' if present in data, to match python arg
-            if 'id' in kwargs:
-                kwargs['id_val'] = kwargs.pop('id')
+            kwargs = dict(request.data)
+            # Umucyo credentials always come from server configuration;
+            # any id/password supplied by the caller is ignored.
+            for key in ('id', 'id_val', 'password', 'user'):
+                kwargs.pop(key, None)
+            if not settings.UMUCYO_SOAP_ID or not settings.UMUCYO_SOAP_PASSWORD:
+                return Response({'error': 'SOAP credentials are not configured on the server.'},
+                                status=status.HTTP_503_SERVICE_UNAVAILABLE)
+            kwargs['id_val'] = settings.UMUCYO_SOAP_ID
+            kwargs['password'] = settings.UMUCYO_SOAP_PASSWORD
             
             # Pass user
             method = getattr(client, method_name)
             result = method(user=request.user, **kwargs)
             
             # Result might be a Zeep object, need serialization
-            from zeep.helpers import serialize_object
             return Response(serialize_object(result))
             
         except TypeError as e:

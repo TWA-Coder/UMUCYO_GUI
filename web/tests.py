@@ -12,8 +12,8 @@ logging.basicConfig(level=logging.INFO)
 class RoleAssignmentViewTest(TestCase):
     def setUp(self):
         # Create Roles
-        self.role_admin = Role.objects.create(name='Admin')
-        self.role_manager = Role.objects.create(name='Manager')
+        self.role_admin, _ = Role.objects.get_or_create(name='Admin')
+        self.role_manager, _ = Role.objects.get_or_create(name='Manager')
         
         # Create Admin User for login
         self.admin_user = User.objects.create_superuser('admin', 'admin@example.com', 'password')

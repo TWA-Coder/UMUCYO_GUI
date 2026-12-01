@@ -14,7 +14,7 @@ class RoleSerializer(serializers.ModelSerializer):
 
 class SoapRequestLogSerializer(serializers.ModelSerializer):
     timestamp = serializers.DateTimeField(read_only=True)
-    
+
     class Meta:
         model = SoapRequestLog
         fields = '__all__'

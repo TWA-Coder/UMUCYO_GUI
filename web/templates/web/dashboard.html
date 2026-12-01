@@ -1,73 +1,127 @@
 {% extends 'web/base.html' %}
+{% load core_tags %}
 
-{% block title %}Dashboard - Umucyo MVP{% endblock %}
+{% block title %}Dashboard{% endblock %}
+{% block crumb %}Dashboard{% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pt-3 pb-2 mb-3 border-bottom">
-    <h1 class="h2">Dashboard</h1>
-    <div class="btn-toolbar mb-2 mb-md-0">
-        {% load core_tags %}
+<div class="page-head">
+    <div>
+        <h1>Dashboard</h1>
+        <p>{% if user|has_role:'Admin,Manager' %}All Umucyo activity across the team.{% else %}Your recent Umucyo activity.{% endif %}</p>
+    </div>
+    <div class="d-flex gap-2">
+        {% if user|has_role:'Admin,Underwriter' %}
+        <a href="{% url 'operation_list' %}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>New operation</a>
+        {% endif %}
         {% if user|has_role:'Admin,Manager' %}
-        <a href="{% url 'dashboard_export_excel' %}" class="btn btn-sm btn-outline-success">
-            Download Excel Report
-        </a>
+        <a href="{% url 'dashboard_export_excel' %}" class="btn btn-light btn-sm"><i class="bi bi-download me-1"></i>Export Excel</a>
         {% endif %}
     </div>
 </div>
 
-<div class="card shadow mb-4">
-    <div class="card-header py-3">
-        <h6 class="m-0 font-weight-bold text-primary">Recent SOAP Activity</h6>
-    </div>
-    <div class="card-body">
-        <div class="table-responsive">
-            <table class="table table-bordered" width="100%" cellspacing="0">
-                <thead>
-                    <tr>
-                        <th>Time</th>
-                        <th>User</th>
-                        <th>Operation</th>
-                        <th>Status</th>
-                        <th>Duration (s)</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for log in logs %}
-                    <tr>
-                        <td>{{ log.timestamp|date:"Y-m-d H:i:s" }}</td>
-                        <td>{{ log.user.username|default:"System" }}</td>
-                        <td>{{ log.operation }}</td>
-                        <td>
-                            <span class="badge bg-{% if log.status == 'SUCCESS' %}success{% else %}danger{% endif %}">
-                                {{ log.status }}
-                            </span>
-                        </td>
-                        <td>{{ log.duration|floatformat:3 }}</td>
-                    </tr>
-                    {% empty %}
-                    <tr>
-                        <td colspan="5" class="text-center">No activity found.</td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
+<div class="row g-3 mb-4">
+    <div class="col-6 col-xl-3">
+        <div class="card kpi">
+            <div class="label"><i class="bi bi-activity"></i> Total requests</div>
+            <div class="value">{{ stats.total }}</div>
+            <div class="hint">All time</div>
         </div>
-
-        {% if is_paginated %}
-        <nav aria-label="Page navigation">
-            <ul class="pagination justify-content-center">
-                {% if page_obj.has_previous %}
-                <li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}">Previous</a>
-                </li>
-                {% endif %}
-                <li class="page-item disabled"><a class="page-link" href="#">Page {{ page_obj.number }} of {{
-                        page_obj.paginator.num_pages }}</a></li>
-                {% if page_obj.has_next %}
-                <li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}">Next</a></li>
-                {% endif %}
-            </ul>
-        </nav>
-        {% endif %}
     </div>
+    <div class="col-6 col-xl-3">
+        <div class="card kpi">
+            <div class="label"><i class="bi bi-check2-circle"></i> Success rate</div>
+            <div class="value">{{ stats.rate }}%</div>
+            <div class="meter"><span style="width: {{ stats.rate }}%"></span></div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="card kpi">
+            <div class="label"><i class="bi bi-x-octagon"></i> Failed</div>
+            <div class="value">{{ stats.failed }}</div>
+            <div class="hint">{{ stats.ok }} succeeded</div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="card kpi">
+            <div class="label"><i class="bi bi-stopwatch"></i> Avg. response</div>
+            <div class="value">{% if stats.avg %}{{ stats.avg|floatformat:2 }}<span class="fs-6 text-muted fw-normal"> s</span>{% else %}—{% endif %}</div>
+            <div class="hint">Round trip to Umucyo</div>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header d-flex align-items-center justify-content-between">
+        <span class="card-title-sm">Recent activity</span>
+        {% if is_paginated %}<span class="small text-muted fw-normal">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>{% endif %}
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover">
+            <thead>
+                <tr>
+                    <th>Time</th>
+                    <th>Operation</th>
+                    <th>User</th>
+                    <th>Status</th>
+                    <th class="num">Duration</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for log in logs %}
+                <tr>
+                    <td class="text-nowrap">
+                        <div>{{ log.timestamp|date:"d M Y" }}</div>
+                        <div class="small text-muted">{{ log.timestamp|date:"H:i:s" }}</div>
+                    </td>
+                    <td>
+                        <div class="fw-medium">{{ op_titles|get_item:log.operation|default:log.operation }}</div>
+                        <div class="small text-muted font-mono">{{ log.operation }}</div>
+                    </td>
+                    <td>
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="avatar" style="width:26px;height:26px;font-size:.68rem">{{ log.user.username|default:"SY"|slice:":2"|upper }}</span>
+                            {{ log.user.username|default:"System" }}
+                        </div>
+                    </td>
+                    <td>
+                        {% if log.status == 'SUCCESS' %}
+                        <span class="pill pill-ok">Success</span>
+                        {% else %}
+                        <span class="pill pill-err" {% if log.error_message %}title="{{ log.error_message|truncatechars:200 }}"{% endif %}>Failed</span>
+                        {% endif %}
+                    </td>
+                    <td class="num">{{ log.duration|floatformat:2 }} s</td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="5">
+                        <div class="result-empty">
+                            <i class="bi bi-inbox"></i>
+                            No activity yet. Run an operation to see it here.
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% if is_paginated %}
+    <div class="table-footer">
+        <span>Showing {{ page_obj.start_index }}–{{ page_obj.end_index }} of {{ page_obj.paginator.count }}</span>
+        <ul class="pagination pagination-sm">
+            {% if page_obj.has_previous %}
+            <li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}"><i class="bi bi-chevron-left"></i></a></li>
+            {% else %}
+            <li class="page-item disabled"><span class="page-link"><i class="bi bi-chevron-left"></i></span></li>
+            {% endif %}
+            {% if page_obj.has_next %}
+            <li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}"><i class="bi bi-chevron-right"></i></a></li>
+            {% else %}
+            <li class="page-item disabled"><span class="page-link"><i class="bi bi-chevron-right"></i></span></li>
+            {% endif %}
+        </ul>
+    </div>
+    {% endif %}
 </div>
 {% endblock %}

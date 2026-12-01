@@ -1,0 +1,13 @@
+<div class="card op-card kind-{{ op.kind }} position-relative">
+    <div class="op-icon"><i class="bi {{ op.icon }}"></i></div>
+    <h3>{{ op.title }}</h3>
+    <p>{{ op.desc }}</p>
+    <div class="d-flex align-items-center justify-content-between">
+        <span class="op-code font-mono">{{ op.name }}</span>
+        {% if can_run %}
+        <a href="{% url 'operation_execute' op.name %}" class="btn btn-sm btn-outline-primary stretched-link">Open <i class="bi bi-arrow-right"></i></a>
+        {% else %}
+        <span class="pill pill-muted">View only</span>
+        {% endif %}
+    </div>
+</div>

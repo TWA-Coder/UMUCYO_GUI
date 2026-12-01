@@ -1,15 +1,20 @@
-<div class="alert alert-{% if error %}danger{% else %}success{% endif %} mt-3">
-    {% if error %}
-    <strong>Error:</strong> {{ error }}
-    {% else %}
-    <strong>Success!</strong> Operation executed.
-    {% endif %}
+{% if error %}
+<div class="status-banner err">
+    <i class="bi bi-x-circle-fill"></i>
+    <div><strong>Request failed</strong><div>{{ error }}</div></div>
 </div>
+{% else %}
+<div class="status-banner ok">
+    <i class="bi bi-check-circle-fill"></i>
+    <div><strong>Completed</strong><div class="small">Response received from Umucyo at {{ ran_at|time:"H:i:s" }}.</div></div>
+</div>
+{% endif %}
 
 {% if result %}
-<div class="card bg-light">
-    <div class="card-body">
-        <pre><code>{{ result }}</code></pre>
-    </div>
+<div class="position-relative">
+    <button type="button" class="btn btn-sm btn-light code-copy" onclick="navigator.clipboard.writeText(this.nextElementSibling.innerText); this.innerHTML='<i class=\'bi bi-check2\'></i> Copied'">
+        <i class="bi bi-clipboard"></i> Copy
+    </button>
+    <pre class="code-block"><code>{{ result }}</code></pre>
 </div>
 {% endif %}

@@ -1,0 +1,12 @@
+<div class="role-options">
+    {% for role in all_roles %}
+    <div class="role-option">
+        <input type="checkbox" name="roles" value="{{ role.id }}" id="role_{{ role.id }}" {% if role.id in user_role_ids %}checked{% endif %}>
+        <label for="role_{{ role.id }}">
+            <i class="bi {% if role.name == 'Admin' %}bi-shield-lock{% elif role.name == 'Manager' %}bi-graph-up{% elif role.name == 'Underwriter' %}bi-pen{% else %}bi-tag{% endif %}"></i>
+            {{ role.name }}
+        </label>
+    </div>
+    {% endfor %}
+</div>
+<div class="form-text mt-2">Admin: manage users · Manager: view all activity and export · Underwriter: run operations</div>

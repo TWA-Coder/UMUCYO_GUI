@@ -1,63 +1,60 @@
 {% extends 'web/base.html' %}
 
-{% block title %}Edit User - Umucyo MVP{% endblock %}
+{% block title %}Edit {{ object.username }}{% endblock %}
+{% block crumb %}<a href="{% url 'user_list' %}" class="text-decoration-none text-muted">Users &amp; Roles</a> <i class="bi bi-chevron-right small mx-1"></i> {{ object.username }}{% endblock %}
 
 {% block content %}
-<div class="row justify-content-center mt-4">
-    <div class="col-md-6">
-        <div class="card shadow">
-            <div class="card-header">Edit User: {{ object.username }}</div>
-            <div class="card-body">
-                <form method="post">
-                    {% csrf_token %}
-
-                    {% if form.non_field_errors %}
-                    <div class="alert alert-danger">
-                        {{ form.non_field_errors }}
-                    </div>
-                    {% endif %}
-
-                    <div class="mb-3">
-                        <label class="form-label">Email Address</label>
-                        <input type="email" name="email" class="form-control" value="{{ object.email }}" required>
-                        {% if form.email.errors %}
-                        <div class="text-danger small">
-                            {{ form.email.errors }}
-                        </div>
-                        {% endif %}
-                    </div>
-
-                    <div class="mb-3 form-check">
-                        <input type="checkbox" class="form-check-input" name="is_staff" id="id_is_staff" {% if
-                            object.is_staff %}checked{% endif %}>
-                        <label class="form-check-label" for="id_is_staff">Is Staff (Admin Access)</label>
-                    </div>
-
-                    <div class="mb-3 form-check">
-                        <input type="checkbox" class="form-check-input" name="is_active" id="id_is_active" {% if
-                            object.is_active %}checked{% endif %}>
-                        <label class="form-check-label" for="id_is_active">Is Active</label>
-                    </div>
-
-                    <hr>
-                    <h6>Roles</h6>
-                    {% for role in all_roles %}
-                    <div class="form-check">
-                        <input class="form-check-input" type="checkbox" name="roles" value="{{ role.id }}"
-                            id="role_{{ role.id }}" {% if role.id in user_role_ids %}checked{% endif %}>
-                        <label class="form-check-label" for="role_{{ role.id }}">
-                            {{ role.name }}
-                        </label>
-                    </div>
-                    {% endfor %}
-
-                    <div class="mt-4">
-                        <button type="submit" class="btn btn-primary">Save Changes</button>
-                        <a href="{% url 'user_list' %}" class="btn btn-secondary">Cancel</a>
-                    </div>
-                </form>
+<div class="row justify-content-center">
+    <div class="col-lg-8 col-xl-7">
+        <div class="page-head">
+            <div class="d-flex align-items-center gap-3">
+                <span class="avatar" style="width:48px;height:48px;font-size:1rem">{{ object.username|slice:":2"|upper }}</span>
+                <div>
+                    <h1>{{ object.username }}</h1>
+                    <p>Joined {{ object.date_joined|date:"d M Y" }} · Last login {{ object.last_login|date:"d M Y"|default:"never" }}</p>
+                </div>
             </div>
         </div>
+
+        <form method="post" class="card">
+            {% csrf_token %}
+            <div class="card-body">
+                {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+
+                <div class="small-caps mb-3">Account</div>
+                <div class="mb-4">
+                    <label class="form-label" for="id_email">Email address</label>
+                    <input type="email" name="email" id="id_email" class="form-control" value="{{ form.email.value|default:'' }}" required>
+                    {{ form.email.errors }}
+                </div>
+
+                <div class="switch-row">
+                    <div>
+                        <div class="title">Active</div>
+                        <div class="desc">Inactive users cannot sign in.</div>
+                    </div>
+                    <div class="form-check form-switch m-0">
+                        <input class="form-check-input" type="checkbox" role="switch" name="is_active" id="id_is_active" {% if form.is_active.value %}checked{% endif %}>
+                    </div>
+                </div>
+                <div class="switch-row">
+                    <div>
+                        <div class="title">Staff</div>
+                        <div class="desc">Grants access to the Django admin site.</div>
+                    </div>
+                    <div class="form-check form-switch m-0">
+                        <input class="form-check-input" type="checkbox" role="switch" name="is_staff" id="id_is_staff" {% if form.is_staff.value %}checked{% endif %}>
+                    </div>
+                </div>
+
+                <div class="small-caps mt-4 mb-3">Roles</div>
+                {% include 'web/partials/role_picker.html' %}
+            </div>
+            <div class="card-body border-top d-flex justify-content-end gap-2">
+                <a href="{% url 'user_list' %}" class="btn btn-light">Cancel</a>
+                <button type="submit" class="btn btn-primary">Save changes</button>
+            </div>
+        </form>
     </div>
 </div>
 {% endblock %}

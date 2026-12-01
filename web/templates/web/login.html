@@ -1,39 +1,60 @@
-{% extends 'web/base.html' %}
+{% extends 'web/auth_base.html' %}
+{% load static %}
 
-{% block title %}Login - Umucyo MVP{% endblock %}
+{% block title %}Sign in{% endblock %}
 
-{% block content %}
-<div class="row justify-content-center mt-5">
-    <div class="col-md-4">
-        <div class="card shadow">
-            <div class="card-header bg-primary text-white">
-                <h4 class="mb-0">Login</h4>
-            </div>
-            <div class="card-body">
-                <form method="post">
-                    {% csrf_token %}
-                    {% if form.errors %}
-                    <div class="alert alert-danger">Invalid username or password.</div>
-                    {% endif %}
-
-                    <div class="mb-3">
-                        <label for="id_username" class="form-label">Username</label>
-                        <input type="text" name="username" class="form-control" id="id_username" required autofocus>
-                    </div>
-                    <div class="mb-3">
-                        <label for="id_password" class="form-label">Password</label>
-                        <input type="password" name="password" class="form-control" id="id_password" required>
-                    </div>
-
-                    <div class="mb-3 text-end">
-                        <a href="{% url 'password_reset' %}" class="small">Forgot Password?</a>
-                    </div>
-
-                    <button type="submit" class="btn btn-primary w-100">Sign In</button>
-                    <input type="hidden" name="next" value="{{ next }}">
-                </form>
-            </div>
+{% block page %}
+<div class="auth">
+    <section class="auth-brand">
+        <div class="logo">
+            <img src="{% static 'web/img/OldMutual_logo.jpeg' %}" alt="Old Mutual">
+            <span>Umucyo Gateway</span>
         </div>
-    </div>
+        <div>
+            <h2>Guarantees to Rwanda's e-procurement system, in one place.</h2>
+            <p>Look up tenders and contracts, and submit bid, performance and advance-payment securities directly to Umucyo.</p>
+            <div class="feature"><i class="bi bi-shield-lock"></i> Role-based access for every operation</div>
+            <div class="feature"><i class="bi bi-journal-check"></i> Every request is logged and auditable</div>
+            <div class="feature"><i class="bi bi-file-earmark-spreadsheet"></i> One-click Excel reporting</div>
+        </div>
+        <div class="small" style="color:#7fae9c; position:relative; z-index:1">Old Mutual Rwanda · Internal use only</div>
+    </section>
+
+    <section class="auth-form">
+        <div class="inner">
+            <h1>Welcome back</h1>
+            <p class="text-muted mb-4">Sign in with your Umucyo Gateway account.</p>
+
+            {% if form.errors %}
+            <div class="alert alert-danger d-flex align-items-center gap-2">
+                <i class="bi bi-exclamation-circle"></i> Invalid username or password.
+            </div>
+            {% endif %}
+
+            <form method="post">
+                {% csrf_token %}
+                <div class="mb-3">
+                    <label for="id_username" class="form-label">Username</label>
+                    <div class="input-icon">
+                        <i class="bi bi-person"></i>
+                        <input type="text" name="username" class="form-control" id="id_username" autocomplete="username" required autofocus>
+                    </div>
+                </div>
+                <div class="mb-2">
+                    <div class="d-flex justify-content-between">
+                        <label for="id_password" class="form-label">Password</label>
+                        <a href="{% url 'password_reset' %}" class="small">Forgot password?</a>
+                    </div>
+                    <div class="input-icon">
+                        <i class="bi bi-lock"></i>
+                        <input type="password" name="password" class="form-control" id="id_password" autocomplete="current-password" required>
+                    </div>
+                </div>
+                <input type="hidden" name="next" value="{{ next }}">
+                <button type="submit" class="btn btn-primary w-100 mt-3">Sign in</button>
+            </form>
+            <p class="text-muted small mt-4 mb-0"><i class="bi bi-clock-history"></i> Sessions sign out automatically after 15 minutes of inactivity.</p>
+        </div>
+    </section>
 </div>
 {% endblock %}

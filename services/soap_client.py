@@ -3,6 +3,7 @@ import json
 from dataclasses import dataclass, asdict
 from typing import Optional, Dict, Any, List
 from datetime import datetime
+import re
 import time
 
 from django.conf import settings
@@ -10,6 +11,7 @@ from django.utils import timezone
 from django.core.serializers.json import DjangoJSONEncoder
 
 import zeep
+from lxml import etree
 from zeep import Client, Settings, xsd
 from zeep.transports import Transport
 from zeep.plugins import HistoryPlugin
@@ -25,8 +27,29 @@ from services.decorators import require_soap_permission
 WSDL_PATH = getattr(settings, 'SOAP_WSDL_PATH', 'service.wsdl')
 SOAP_TIMEOUT = getattr(settings, 'SOAP_TIMEOUT', 30)
 SOAP_RETRIES = getattr(settings, 'SOAP_RETRIES', 3)
+SOAP_ENDPOINT = getattr(settings, 'UMUCYO_SOAP_ENDPOINT', '')
+SOAP_BINDING = '{http://security.service.hub.roneps.minecofin.rw}GuaranteeDocumentServiceSoap11Binding'
 
 logger = logging.getLogger(__name__)
+
+SENSITIVE_KEYS = {'password'}
+_XML_SECRET_RE = re.compile(r'(<(?:[\w.-]+:)?password\b[^>]*>)(.*?)(</(?:[\w.-]+:)?password>)',
+                            re.IGNORECASE | re.DOTALL)
+
+
+def _mask(obj):
+    """Return a copy of obj with sensitive values replaced, for logging."""
+    if isinstance(obj, dict):
+        return {k: ('***' if str(k).lower() in SENSITIVE_KEYS else _mask(v)) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_mask(v) for v in obj]
+    return obj
+
+
+def _envelope_to_text(envelope) -> str:
+    """Serialize an lxml envelope to XML text with credentials masked."""
+    xml = etree.tostring(envelope, encoding='unicode', pretty_print=True)
+    return _XML_SECRET_RE.sub(r'\1***\3', xml)
 
 # --- Data Structures ---
 
@@ -68,23 +91,30 @@ class SoapClient:
         transport = Transport(session=session, timeout=SOAP_TIMEOUT)
         settings = Settings(strict=False, xml_huge_tree=True)
         
-        return Client(self.wsdl_path, transport=transport, settings=settings, plugins=[self.history])
+        client = Client(self.wsdl_path, transport=transport, settings=settings, plugins=[self.history])
+
+        # Optional endpoint override (e.g. an IP address or a proxy/VPN address when
+        # DNS for umucyo.gov.rw is not resolvable from the hosting network).
+        if SOAP_ENDPOINT:
+            self.service = client.create_service(SOAP_BINDING, SOAP_ENDPOINT)
+        else:
+            self.service = client.service
+        return client
 
     def _log_request(self, operation: str, request_data: Dict, start_time: float, result=None, error=None, user=None):
         duration = time.time() - start_time
         status = 'SUCCESS' if not error else 'FAILED'
         
-        # Serialize payloads
-        # Serialize payloads
+        # Serialize payloads (credentials are always masked before storage)
         try:
-            req_payload = json.dumps(serialize_object(request_data), cls=DjangoJSONEncoder)
+            req_payload = json.dumps(_mask(serialize_object(request_data)), cls=DjangoJSONEncoder)
         except Exception:
-            req_payload = str(request_data)
-        
+            req_payload = str(_mask(request_data))
+
         # Capture RAW XML if available
         try:
             if self.history.last_sent:
-                req_payload = str(self.history.last_sent['envelope'])
+                req_payload = _envelope_to_text(self.history.last_sent['envelope'])
         except Exception:
             pass
 
@@ -96,7 +126,7 @@ class SoapClient:
         # Capture RAW XML Response if available
         try:
             if self.history.last_received:
-                res_payload = str(self.history.last_received['envelope'])
+                res_payload = _envelope_to_text(self.history.last_received['envelope'])
         except Exception:
              pass
 
@@ -121,7 +151,7 @@ class SoapClient:
             logger.error(f"Failed to write SOAP log: {e}")
 
     def call_operation(self, operation_name: str, user=None, **kwargs) -> Any:
-        service_method = getattr(self.client.service, operation_name)
+        service_method = getattr(self.service, operation_name)
         start_time = time.time()
         try:
             response = service_method(**kwargs)
@@ -160,15 +190,13 @@ class SoapClient:
         We expect caller to structure the dict or we can build helpers.
         For MVP, we pass the dict constructed by caller but ensure auth is injected.
         """
-        payment_info['id'] = id_val
-        payment_info['password'] = password
+        payment_info = {**payment_info, 'id': id_val, 'password': password}
         payload = {'advancePaymentInfoRequest': payment_info}
         return self.call_operation('sendAdvancePaymentInformation', user=user, **payload)
 
     @require_soap_permission('sendBidSecurityInformation')
     def send_bid_security_information(self, id_val: str, password: str, bid_info: Dict, user=None):
-        bid_info['id'] = id_val
-        bid_info['password'] = password
+        bid_info = {**bid_info, 'id': id_val, 'password': password}
         payload = {'bidSecurityInfoRequest': bid_info}
         return self.call_operation('sendBidSecurityInformation', user=user, **payload)
 
@@ -185,14 +213,12 @@ class SoapClient:
 
     @require_soap_permission('sendCreditLineFacility')
     def send_credit_line_facility(self, id_val: str, password: str, credit_info: Dict, user=None):
-        credit_info['id'] = id_val
-        credit_info['password'] = password
+        credit_info = {**credit_info, 'id': id_val, 'password': password}
         payload = {'creditLineFacilityRequest': credit_info}
         return self.call_operation('sendCreditLineFacility', user=user, **payload)
 
     @require_soap_permission('sendPerformSecurityInformation')
     def send_perform_security_information(self, id_val: str, password: str, perform_info: Dict, user=None):
-        perform_info['id'] = id_val
-        perform_info['password'] = password
+        perform_info = {**perform_info, 'id': id_val, 'password': password}
         payload = {'performanceSecurityInfoRequest': perform_info}
         return self.call_operation('sendPerformSecurityInformation', user=user, **payload)

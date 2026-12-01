@@ -1,9 +1,8 @@
 from django.urls import path, include
 from django.contrib.auth.views import LogoutView
-from .views import CustomLoginView, DashboardView, OperationListView, OperationExecuteView, UserListView, UserUpdateView, UserCreateView, UserToggleActiveView, TestSingleSoapView, ExportReadLogsExcelView
+from .views import CustomLoginView, DashboardView, OperationListView, OperationExecuteView, UserListView, UserUpdateView, UserCreateView, UserToggleActiveView, ExportReadLogsExcelView
 
 urlpatterns = [
-    path('test-soap/', TestSingleSoapView.as_view(), name='test_soap'),
     path('accounts/', include('django.contrib.auth.urls')), # Password reset views are here
     path('login/', CustomLoginView.as_view(), name='login'),
     path('logout/', LogoutView.as_view(), name='logout'),

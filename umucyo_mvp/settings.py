@@ -91,16 +91,15 @@ WSGI_APPLICATION = 'umucyo_mvp.wsgi.application'
 # https://docs.djangoproject.com/en/6.0/ref/settings/#databases
 
 DATABASES = {
-    'default': {
-        'ENGINE':'django.db.backends.postgresql',
-        'NAME': 'umucyo_db',
-        'USER': 'admin',
-        'PASSWORD': 'OMIR2026!',
-        'HOST': '172.22.76.91',
-        'PORT': '5432',
-
-        }
+    # Configure via DATABASE_URL in .env, e.g. postgres://USER:PASSWORD@HOST:5432/umucyo_db
+    'default': dj_database_url.config(
+        conn_max_age=600,
+        ssl_require=os.environ.get('DATABASE_SSL', 'False') == 'True',
+    )
 }
+
+
+DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 
 # Password validation

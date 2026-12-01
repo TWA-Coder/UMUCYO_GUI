@@ -1,55 +1,67 @@
 {% extends 'web/base.html' %}
+{% load core_tags %}
 
-{% block title %}Execute {{ operation }} - Umucyo MVP{% endblock %}
+{% block title %}{{ op.title }}{% endblock %}
+{% block crumb %}<a href="{% url 'operation_list' %}" class="text-decoration-none text-muted">Operations</a> <i class="bi bi-chevron-right small mx-1"></i> {{ op.title }}{% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pt-3 pb-2 mb-3 border-bottom">
-    <h1 class="h2">Execute: {{ operation }}</h1>
-    <a href="{% url 'operation_list' %}" class="btn btn-secondary btn-sm">Back</a>
-</div>
-
-<div class="row">
-    <div class="col-md-6">
-        <div class="card shadow mb-4">
-            <div class="card-header py-3">
-                <h6 class="m-0 font-weight-bold text-primary">Input Parameters</h6>
-            </div>
-            <div class="card-body">
-                <form hx-post="{% url 'operation_execute' operation %}" hx-target="#result-container"
-                    hx-indicator="#loading">
-                    {% csrf_token %}
-
-                    <hr>
-                    <h6 class="text-muted">Operation Specifics</h6>
-
-                    {% for field in fields %}
-                    <div class="mb-3">
-                        <label class="form-label">{{ field.label }}</label>
-                        <input type="{{ field.type|default:'text' }}" name="{{ field.name }}" class="form-control"
-                            required>
-                        {% if field.help_text %}<small class="text-muted">{{ field.help_text }}</small>{% endif %}
-                    </div>
-                    {% endfor %}
-
-                    <button type="submit" class="btn btn-primary w-100 mt-3">Execute Operation</button>
-                    <div id="loading" class="htmx-indicator text-center mt-2">
-                        <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
-                        Processing...
-                    </div>
-                </form>
-            </div>
+<div class="page-head">
+    <div class="d-flex align-items-center gap-3">
+        <div class="op-icon mb-0" {% if op.kind == 'submit' %}style="background:#fff4e0;color:#9a5b00"{% endif %}><i class="bi {{ op.icon }}"></i></div>
+        <div>
+            <h1>{{ op.title }}</h1>
+            <p>{{ op.desc|default:"Execute this operation against Umucyo." }} <span class="font-mono small text-muted">· {{ operation }}</span></p>
         </div>
     </div>
+    <a href="{% url 'operation_list' %}" class="btn btn-light btn-sm"><i class="bi bi-arrow-left me-1"></i>All operations</a>
+</div>
 
-    <div class="col-md-6">
-        <div class="card shadow mb-4">
-            <div class="card-header py-3">
-                <h6 class="m-0 font-weight-bold text-primary">Result</h6>
+<div class="row g-4">
+    <div class="col-lg-7">
+        <form class="card" hx-post="{% url 'operation_execute' operation %}" hx-target="#result-container" hx-indicator="#op-form">
+            {% csrf_token %}
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span class="card-title-sm">Details</span>
+                <span class="small text-muted fw-normal">{{ field_count }} field{{ field_count|pluralize }}</span>
             </div>
+            <div class="card-body" id="op-form">
+                {% for section in sections %}
+                <fieldset class="section">
+                    {% if sections|length > 1 %}<legend><i class="bi {{ section.icon }}"></i> {{ section.title }}</legend>{% endif %}
+                    <div class="row g-3">
+                        {% for field in section.fields %}
+                        <div class="{% if field.type == 'textarea' %}col-12{% else %}col-md-6{% endif %}">
+                            <label class="form-label" for="f_{{ field.name }}">{{ field.label|split_label }}</label>
+                            {% if field.type == 'textarea' %}
+                            <textarea id="f_{{ field.name }}" name="{{ field.name }}" class="form-control font-mono" rows="8" required></textarea>
+                            {% else %}
+                            <input id="f_{{ field.name }}" type="{{ field.type|default:'text' }}" name="{{ field.name }}" class="form-control" required>
+                            {% endif %}
+                            {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+                        </div>
+                        {% endfor %}
+                    </div>
+                </fieldset>
+                {% endfor %}
+            </div>
+            <div class="card-body border-top d-flex align-items-center justify-content-between gap-3" style="background:#fafbfa;border-radius:0 0 var(--radius) var(--radius)">
+                <span class="small text-muted"><i class="bi bi-lock"></i> Sent with the organisation's Umucyo credentials</span>
+                <button type="submit" class="btn btn-primary">
+                    <span class="htmx-indicator spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+                    {% if op.kind == 'submit' %}Submit to Umucyo{% else %}Run lookup{% endif %}
+                </button>
+            </div>
+        </form>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card result-sticky">
+            <div class="card-header"><span class="card-title-sm">Response</span></div>
             <div class="card-body" id="result-container">
-                <p class="text-muted text-center py-5">
-                    Results will appear here after execution.
-                </p>
+                <div class="result-empty">
+                    <i class="bi bi-braces"></i>
+                    Fill in the details and run the operation.<br>The response from Umucyo will appear here.
+                </div>
             </div>
         </div>
     </div>
